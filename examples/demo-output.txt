@@ -1,0 +1,59 @@
+learned event effects (log space, truth in brackets):
+  holiday_dip    -0.374  (truth -0.357, factor 0.69 vs 0.70)
+  promo_spike    +0.344  (truth +0.336, factor 1.41 vs 1.40)
+  level_shift    +0.207  (truth +0.223, factor 1.23 vs 1.25)
+
+== per-step MAE, lower is better ==
+model                                           all  event series
+seasonal naive                                21.27         22.45
+patch ridge, no note                          18.04         20.09
+patch ridge, steered                          13.56         13.72
+reviser (simulated LLM edits numbers)         14.72         14.88
+(test: 300 series, 201 with a horizon event, 99 without)
+
+== steering via translated notes (the realistic path) ==
+notes parsed back to the exact markers: 300/300 series
+MAE steered via note: 13.56   (vs 13.56 with ground-truth markers)
+sample notes:
+  'New store opening in 3 days.' -> [Event(kind='level_shift', start=3, duration=11, confidence=1.0)]
+  'Promo campaign starts in 1 days for 3 days.' -> [Event(kind='promo_spike', start=1, duration=3, confidence=1.0)]
+  'New store opening in 3 days.' -> [Event(kind='level_shift', start=3, duration=11, confidence=1.0)]
+
+== wrong-note robustness (no-event series, fake holiday note) ==
+  no note:            13.22
+  wrong note, full:   17.70
+  wrong note, conf .5: 14.63
+  a confident wrong note hurts about as much as a right note helps.
+  confidence shrinkage is the cheap seatbelt.
+
+== interval calibration (steered model, 80% interval = q10..q90) ==
+  empirical coverage: 0.787  (nominal 0.800)
+  pinball q10: 2.764
+  pinball q50: 6.780
+  pinball q90: 3.288
+
+== horizon aggregates: direct vs sum-of-steps ==
+  total over 14 days, MAE:
+    sum of per-step medians: 111.4  (mean bias +0.9)
+    sum of per-step means:   111.8  (mean bias +17.5)
+    direct aggregate model:  112.6  (mean bias +3.0)
+  peak day, MAE:
+    max of per-step medians: 18.2  (mean bias -13.9)
+    direct aggregate model:  15.8  (mean bias -0.5)
+  honest split: for the total, the direct model only ties the cheap
+  fixes — per-step errors partly cancel in a sum, and at this noise
+  level the median-vs-mean gap is small. for the peak it's not close:
+  the max of medians is biased low by construction (the real peak is
+  a lucky-noise day, and no single step's median is trying to be it),
+  and only the direct model fixes that.
+
+== cost sketch (tokens per forecast, illustrative) ==
+  translator path: ~60 tokens out (template statements), forecaster local
+  reviser path:    ~800 tokens out (rewritten numbers + rationale), plus
+                   you now have to validate free-form numbers
+  Chronos-3's own numbers (vendor-reported): ~$27 vs ~$1,120 per 1,000
+  forecasts, ~12x faster, 2-3 skill points behind the full reviser.
+
+picture series: note = 'Store closed for renovation in 8 days for 3 days.'
+  MAE plain 7.92 vs steered 5.66
+wrote examples/forecast.svg
